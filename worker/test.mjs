@@ -119,4 +119,18 @@ c = await call(page(make_list([[["[8.6.108] 8.6.108"]]], 1797509007)), "pkg=com.
 const j = JSON.parse(c.body);
 assert.deepEqual([j.latest, j.latest_raw, j.status], ["8.6.108", "[8.6.108] 8.6.108", "UPDATE"]);
 
+// --- method, preflight, header
+globalThis.fetch = async () => new Response("x");
+let m = await worker.fetch(new Request("https://x.dev/check?pkg=com.a.b", { method: "POST" }));
+assert.equal(m.status, 405);
+m = await worker.fetch(new Request("https://x.dev/check", { method: "OPTIONS" }));
+assert.equal(m.status, 200);
+assert.equal(m.headers.get("access-control-allow-origin"), "*");
+globalThis.fetch = async () => { throw new Error("boom"); };
+m = await worker.fetch(new Request("https://x.dev/check?pkg=com.a.b&format=text"));
+assert.deepEqual([m.status, (await m.text()).trim()], [502, "ERROR|FETCH_FAILED"]);
+globalThis.fetch = async () => new Response(page(make_list([[["1.0"]]], 1797509007)));
+m = await worker.fetch(new Request("https://x.dev/check?pkg=com.a.b"));
+assert.equal(m.headers.get("cache-control"), "public, max-age=300");
+
 console.log("semua tes lulus");

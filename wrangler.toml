@@ -1,0 +1,11 @@
+name = "app-update-api"
+main = "worker/src/index.js"
+# Tanggal lama yang pasti didukung runtime; kode tidak butuh fitur runtime baru.
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[assets]
+directory = "./worker/public"
+
+[observability]
+enabled = true

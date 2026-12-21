@@ -10,6 +10,7 @@ export const PATHS = {
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 const VERSION_STRICT = /^\d+(\.\d+)+$/;
 const CACHE_SECONDS = 1800;
+const FETCH_TIMEOUT_MS = 8000;
 
 export function dig(obj, path) {
   let cur = obj;
@@ -87,6 +88,7 @@ export async function fetch_app(id) {
     res = await fetch(url, {
       headers: { "user-agent": UA, "accept-language": "en-US,en;q=0.9" },
       cf: { cacheTtl: CACHE_SECONDS, cacheEverything: true },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
   } catch {
     return { ok: false, error: "FETCH_FAILED" };

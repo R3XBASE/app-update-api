@@ -1,18 +1,27 @@
 <!doctype html>
 <html lang="id">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>App Update API</title>
 <style>
 body{font-family:system-ui,sans-serif;max-width:720px;margin:0 auto;padding:16px;line-height:1.5}
-input,button{font:inherit;padding:8px;margin:4px 0;width:100%;box-sizing:border-box}
-pre{background:#8881;padding:12px;overflow:auto;border-radius:8px;white-space:pre-wrap}
+input,select,button{font:inherit;padding:8px;margin:4px 0;width:100%;box-sizing:border-box}
+button{cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+pre{background:#8881;padding:12px;overflow:auto;border-radius:8px;white-space:pre-wrap;word-break:break-word}
 </style>
+</head>
+<body>
 <h2>App Update API</h2>
 <p>Cek versi terbaru aplikasi Play Store dan bandingkan dengan versi yang kamu punya.</p>
-<label>URL API<input id="api" placeholder="https://app-update-api.xxx.workers.dev"></label>
-<label>Package atau link Play Store<input id="pkg" placeholder="com.daerisoft.thespikerm"></label>
-<label>Versi terpasang (opsional)<input id="ver" placeholder="8.0.10"></label>
+<label>URL API<input id="api" placeholder="https://app-update-api.xxx.workers.dev" autocomplete="off"></label>
+<label>Package atau link Play Store<input id="pkg" placeholder="com.daerisoft.thespikerm" autocomplete="off"></label>
+<label>Versi terpasang (opsional)<input id="ver" placeholder="8.0.10" autocomplete="off"></label>
+<label>Format
+  <select id="fmt"><option value="json">JSON</option><option value="text">text (satu baris)</option></select>
+</label>
 <button id="go">Cek</button>
 <pre id="out">hasil muncul di sini</pre>
 <h3>Pemakaian</h3>
@@ -21,20 +30,34 @@ GET /check?pkg=...&amp;version=...&amp;format=text
 
 format=text membalas satu baris: STATUS|versi_terbaru|updated_ms|tanggal_WIB
 STATUS: UPDATE, LATEST, UNKNOWN (versi tak bisa dibandingkan), INFO (tanpa version), NO_VERSION (Play Store tak menampilkan versi, pakai &amp;since=)
-Error: ERROR|KODE (BAD_PKG, NOT_FOUND, PARSE_FAILED, VERSION_NOT_FOUND, UPSTREAM_xxx, FETCH_FAILED)</pre>
+Error: ERROR|KODE (BAD_PKG, BAD_VERSION, NOT_FOUND, PARSE_FAILED, VERSION_NOT_FOUND, UPSTREAM_xxx, FETCH_FAILED, METHOD_NOT_ALLOWED, INTERNAL)</pre>
+<script src="config.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-$("api").value = localStorage.getItem("api") || location.origin;
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+$("api").value = store.get("api") || (window.APP_CONFIG && window.APP_CONFIG.api) || location.origin;
 $("go").onclick = async () => {
-  const base = $("api").value.trim().replace(/\/$/, "");
-  localStorage.setItem("api", base);
+  const base = $("api").value.trim().replace(/\/+$/, "");
+  if (!/^https?:\/\//.test(base)) { $("out").textContent = "URL API harus diawali http:// atau https://"; return; }
+  if (!$("pkg").value.trim()) { $("out").textContent = "Isi package atau link Play Store"; return; }
+  store.set("api", base);
   const q = new URLSearchParams({ pkg: $("pkg").value.trim(), version: $("ver").value.trim() });
+  if ($("fmt").value === "text") q.set("format", "text");
+  $("go").disabled = true;
   $("out").textContent = "...";
   try {
     const r = await fetch(base + "/check?" + q);
-    $("out").textContent = await r.text();
+    const t = await r.text();
+    $("out").textContent = "HTTP " + r.status + "\n" + t;
   } catch (e) {
     $("out").textContent = "Gagal: " + e;
+  } finally {
+    $("go").disabled = false;
   }
 };
 </script>
+</body>
+</html>

@@ -2,7 +2,11 @@
   "name": "app-update-api",
   "private": true,
   "type": "module",
+  "engines": { "node": ">=20" },
   "scripts": {
-    "test": "node worker/test.mjs"
+    "test": "node worker/test.mjs",
+    "dev": "npx wrangler@4 dev",
+    "deploy": "npx wrangler@4 deploy",
+    "deploy:pages": "npx wrangler@4 pages deploy worker/public --project-name=app-update-api"
   }
 }

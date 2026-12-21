@@ -1,15 +1,63 @@
-name: deploy-worker
+name: deploy
 on:
   push:
     branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  worker:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
       - run: npm test
+
+  worker:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
       - uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy --config worker/wrangler.toml
+          command: deploy
+
+  pages:
+    needs: worker
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      PAGES_PROJECT: ${{ vars.CF_PAGES_PROJECT || 'app-update-api' }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Tulis config.js dengan URL Worker (opsional)
+        env:
+          WORKER_URL: ${{ vars.WORKER_URL }}
+        run: |
+          if [ -n "$WORKER_URL" ]; then
+            printf 'window.APP_CONFIG = { api: %s };\n' "$(node -p 'JSON.stringify(process.env.WORKER_URL.replace(/\/+$/, ""))')" > worker/public/config.js
+          fi
+      - name: Buat project Pages kalau belum ada
+        uses: cloudflare/wrangler-action@v4
+        continue-on-error: true
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages project create ${{ env.PAGES_PROJECT }} --production-branch=main
+      - uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy worker/public --project-name=${{ env.PAGES_PROJECT }} --branch=main

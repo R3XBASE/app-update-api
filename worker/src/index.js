@@ -6,7 +6,8 @@ import { format_updated } from "./format.js";
 
 const CORS = {
   "access-control-allow-origin": "*",
-  "access-control-allow-methods": "GET, OPTIONS",
+  "access-control-allow-methods": "GET, HEAD, OPTIONS",
+  "access-control-max-age": "86400",
 };
 const PKG_RE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/;
 const MAX_VERSION_LEN = 64;
@@ -43,6 +44,11 @@ function text_field(v) {
   return s || "-";
 }
 
+// Hanya hasil sukses yang boleh di-cache klien; error tidak.
+function cache_header(status) {
+  return { "cache-control": status === 200 ? "public, max-age=300" : "no-store" };
+}
+
 function respond(body, status, text_mode) {
   if (text_mode) {
     const line = body.ok
@@ -50,50 +56,62 @@ function respond(body, status, text_mode) {
       : `ERROR|${text_field(body.error)}`;
     return new Response(line + "\n", {
       status,
-      headers: { ...CORS, "content-type": "text/plain; charset=utf-8" },
+      headers: { ...CORS, ...cache_header(status), "content-type": "text/plain; charset=utf-8" },
     });
   }
   return new Response(JSON.stringify(body, null, 2), {
     status,
-    headers: { ...CORS, "content-type": "application/json; charset=utf-8" },
+    headers: { ...CORS, ...cache_header(status), "content-type": "application/json; charset=utf-8" },
   });
+}
+
+async function handle(req) {
+  const url = new URL(req.url);
+  const text_mode = url.searchParams.get("format") === "text";
+  if (url.pathname !== "/check") {
+    return respond({ ok: false, error: "USE /check?pkg=<id|link>&version=<x>&format=text" }, 404, text_mode);
+  }
+  const pkg = extract_package(url.searchParams.get("pkg"));
+  if (!pkg) return respond({ ok: false, error: "BAD_PKG" }, 400, text_mode);
+  const current = (url.searchParams.get("version") || "").trim();
+  if (current.length > MAX_VERSION_LEN) return respond({ ok: false, error: "BAD_VERSION" }, 400, text_mode);
+  const since = to_ms(url.searchParams.get("since"));
+
+  const info = await fetch_app(pkg);
+  if (!info.ok) return respond(info, info.error === "NOT_FOUND" ? 404 : 502, text_mode);
+
+  const latest = info.version ? extract_version(info.version) ?? info.version : null;
+  return respond(
+    {
+      ok: true,
+      package: pkg,
+      title: info.title,
+      latest,
+      latest_raw: info.version,
+      current: current || null,
+      status: decide_status(current, info.version, info.updated, since),
+      updated: info.updated,
+      updated_text: format_updated(info.updated),
+      updated_iso: info.updated ? new Date(info.updated).toISOString() : null,
+      store_url: `https://play.google.com/store/apps/details?id=${pkg}`,
+      via: info.via,
+    },
+    200,
+    text_mode
+  );
 }
 
 export default {
   async fetch(req) {
     if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
-    const url = new URL(req.url);
-    const text_mode = url.searchParams.get("format") === "text";
-    if (url.pathname !== "/check") {
-      return respond({ ok: false, error: "USE /check?pkg=<id|link>&version=<x>&format=text" }, 404, text_mode);
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      return respond({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, false);
     }
-    const pkg = extract_package(url.searchParams.get("pkg"));
-    if (!pkg) return respond({ ok: false, error: "BAD_PKG" }, 400, text_mode);
-    const current = (url.searchParams.get("version") || "").trim();
-    if (current.length > MAX_VERSION_LEN) return respond({ ok: false, error: "BAD_VERSION" }, 400, text_mode);
-    const since = to_ms(url.searchParams.get("since"));
-
-    const info = await fetch_app(pkg);
-    if (!info.ok) return respond(info, info.error === "NOT_FOUND" ? 404 : 502, text_mode);
-
-    const latest = info.version ? extract_version(info.version) ?? info.version : null;
-    return respond(
-      {
-        ok: true,
-        package: pkg,
-        title: info.title,
-        latest,
-        latest_raw: info.version,
-        current: current || null,
-        status: decide_status(current, info.version, info.updated, since),
-        updated: info.updated,
-        updated_text: format_updated(info.updated),
-        updated_iso: info.updated ? new Date(info.updated).toISOString() : null,
-        store_url: `https://play.google.com/store/apps/details?id=${pkg}`,
-        via: info.via,
-      },
-      200,
-      text_mode
-    );
+    try {
+      return await handle(req);
+    } catch {
+      const text_mode = new URL(req.url).searchParams.get("format") === "text";
+      return respond({ ok: false, error: "INTERNAL" }, 500, text_mode);
+    }
   },
 };
