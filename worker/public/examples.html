@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Contoh kode - App Update API</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:900px;margin:0 auto;padding:16px;line-height:1.5}
+select,button,input{font:inherit;padding:8px;margin:4px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row select,.row input{flex:1;min-width:200px}
+pre{background:#8881;padding:12px;overflow:auto;border-radius:8px;white-space:pre;tab-size:4;font-size:13px}
+#msg{min-height:1.5em}
+</style>
+</head>
+<body>
+<p><a href="./">&larr; kembali</a></p>
+<h2>Contoh kode siap salin</h2>
+<p>URL API di dalam kode sudah terisi otomatis. Isi package dan versi di bawah agar ikut terisi di kode, atau biarkan kosong lalu ubah nilai default-nya setelah disalin. Script CLI juga menerima keduanya sebagai argumen.</p>
+<div class="row">
+  <select id="lang" aria-label="Bahasa"></select>
+  <button id="copy">Salin</button>
+</div>
+<div class="row">
+  <input id="pkg" placeholder="Package atau link Play Store (opsional)" autocomplete="off" aria-label="Package">
+  <input id="ver" placeholder="Versi terpasang (opsional)" autocomplete="off" aria-label="Versi">
+</div>
+<div id="msg"></div>
+<pre id="code">memuat...</pre>
+<script src="config.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let base = "";
+try { base = localStorage.getItem("api") || ""; } catch {}
+base = (base || (window.APP_CONFIG && window.APP_CONFIG.api) || location.origin).replace(/\/+$/, "");
+
+async function load_code(id) {
+  $("code").textContent = "memuat...";
+  try {
+    const q = new URLSearchParams();
+    if ($("pkg").value.trim()) q.set("pkg", $("pkg").value.trim());
+    if ($("ver").value.trim()) q.set("version", $("ver").value.trim());
+    const qs = q.toString();
+    const r = await fetch(base + "/example/" + encodeURIComponent(id) + (qs ? "?" + qs : ""));
+    if (r.ok) { $("code").textContent = await r.text(); return; }
+    let why = "";
+    try { why = (await r.json()).error || ""; } catch {}
+    $("code").textContent = "Gagal memuat (HTTP " + r.status + (why ? ", " + why : "") + ")";
+  } catch (e) {
+    $("code").textContent = "Gagal memuat: " + e;
+  }
+}
+
+async function init() {
+  try {
+    const list = await (await fetch(base + "/example")).json();
+    for (const e of list) {
+      const o = document.createElement("option");
+      o.value = e.id;
+      o.textContent = e.title + " (" + e.file + ")";
+      $("lang").appendChild(o);
+    }
+    const want = location.hash.slice(1);
+    if (list.some(e => e.id === want)) $("lang").value = want;
+    load_code($("lang").value);
+  } catch (e) {
+    $("code").textContent = "Gagal memuat daftar dari " + base + ": " + e;
+  }
+}
+
+let timer = 0;
+const reload = () => { clearTimeout(timer); timer = setTimeout(() => load_code($("lang").value), 300); };
+$("pkg").oninput = reload;
+$("ver").oninput = reload;
+$("lang").onchange = () => { location.hash = $("lang").value; load_code($("lang").value); };
+$("copy").onclick = async () => {
+  const text = $("code").textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    $("msg").textContent = "Tersalin.";
+  } catch {
+    const r = document.createRange();
+    r.selectNodeContents($("code"));
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    $("msg").textContent = "Terpilih, tekan Salin/Copy di perangkatmu.";
+  }
+};
+init();
+</script>
+</body>
+</html>

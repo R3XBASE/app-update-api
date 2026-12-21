@@ -17,13 +17,14 @@ pre{background:#8881;padding:12px;overflow:auto;border-radius:8px;white-space:pr
 <h2>App Update API</h2>
 <p>Cek versi terbaru aplikasi Play Store dan bandingkan dengan versi yang kamu punya.</p>
 <label>URL API<input id="api" placeholder="https://app-update-api.xxx.workers.dev" autocomplete="off"></label>
-<label>Package atau link Play Store<input id="pkg" placeholder="com.daerisoft.thespikerm" autocomplete="off"></label>
-<label>Versi terpasang (opsional)<input id="ver" placeholder="8.0.10" autocomplete="off"></label>
+<label>Package atau link Play Store<input id="pkg" placeholder="com.example.app" autocomplete="off"></label>
+<label>Versi terpasang (opsional)<input id="ver" placeholder="1.0.0" autocomplete="off"></label>
 <label>Format
   <select id="fmt"><option value="json">JSON</option><option value="text">text (satu baris)</option></select>
 </label>
 <button id="go">Cek</button>
 <pre id="out">hasil muncul di sini</pre>
+<p><a href="examples.html">Contoh kode siap salin (Lua, Python, JS, Bash, PHP, Java, Kotlin, C#, Go, Dart, PowerShell)</a></p>
 <h3>Pemakaian</h3>
 <pre>GET /check?pkg=&lt;package atau link&gt;&amp;version=&lt;versi&gt;
 GET /check?pkg=...&amp;version=...&amp;format=text

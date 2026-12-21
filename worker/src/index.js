@@ -3,6 +3,7 @@
 import { compare_versions, extract_version } from "./version.js";
 import { fetch_app } from "./playstore.js";
 import { format_updated } from "./format.js";
+import { list_examples, render_example } from "./examples.js";
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -11,6 +12,8 @@ const CORS = {
 };
 const PKG_RE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/;
 const MAX_VERSION_LEN = 64;
+// Versi untuk contoh kode masuk ke string literal berbagai bahasa: hanya karakter aman.
+const SAFE_VERSION_RE = /^[A-Za-z0-9._+-]{1,64}$/;
 
 export function extract_package(input) {
   const s = String(input ?? "").trim();
@@ -65,11 +68,36 @@ function respond(body, status, text_mode) {
   });
 }
 
+function handle_example(url) {
+  const m = /^\/example(?:\/([a-z0-9]+))?\/?$/.exec(url.pathname);
+  if (!m) return null;
+  if (!m[1]) return respond(list_examples(url.origin), 200, false);
+
+  const opts = {};
+  const raw_pkg = (url.searchParams.get("pkg") || "").trim();
+  if (raw_pkg) {
+    opts.pkg = extract_package(raw_pkg);
+    if (!opts.pkg) return respond({ ok: false, error: "BAD_PKG" }, 400, false);
+  }
+  const raw_ver = (url.searchParams.get("version") || "").trim();
+  if (raw_ver) {
+    if (!SAFE_VERSION_RE.test(raw_ver)) return respond({ ok: false, error: "BAD_VERSION" }, 400, false);
+    opts.version = raw_ver;
+  }
+  const code = render_example(m[1], url.origin, opts);
+  if (code === null) return respond({ ok: false, error: "UNKNOWN_LANGUAGE" }, 404, false);
+  return new Response(code, {
+    headers: { ...CORS, ...cache_header(200), "content-type": "text/plain; charset=utf-8" },
+  });
+}
+
 async function handle(req) {
   const url = new URL(req.url);
   const text_mode = url.searchParams.get("format") === "text";
+  const example = handle_example(url);
+  if (example) return example;
   if (url.pathname !== "/check") {
-    return respond({ ok: false, error: "USE /check?pkg=<id|link>&version=<x>&format=text" }, 404, text_mode);
+    return respond({ ok: false, error: "USE /check?pkg=<id|link>&version=<x>&format=text , atau /example" }, 404, text_mode);
   }
   const pkg = extract_package(url.searchParams.get("pkg"));
   if (!pkg) return respond({ ok: false, error: "BAD_PKG" }, 400, text_mode);

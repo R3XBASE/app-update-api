@@ -133,4 +133,51 @@ globalThis.fetch = async () => new Response(page(make_list([[["1.0"]]], 17975090
 m = await worker.fetch(new Request("https://x.dev/check?pkg=com.a.b"));
 assert.equal(m.headers.get("cache-control"), "public, max-age=300");
 
+// --- contoh klien
+import { EXAMPLES, PLACEHOLDER } from "./src/examples_data.js";
+import { DEFAULT_PKG, DEFAULT_VERSION, render_example } from "./src/examples.js";
+globalThis.fetch = async () => new Response("x");
+const ask = async (path) => {
+  const r = await worker.fetch(new Request("https://api.contoh.id" + path));
+  return { status: r.status, body: await r.text() };
+};
+const count = (text, sub) => text.split(sub).length - 1;
+
+let e = await ask("/example");
+const listing = JSON.parse(e.body);
+assert.equal(e.status, 200);
+assert.deepEqual(listing.map((x) => x.id), Object.keys(EXAMPLES));
+assert.equal(listing[0].url, "https://api.contoh.id/example/lua");
+
+for (const id of Object.keys(EXAMPLES)) {
+  const src = EXAMPLES[id].content;
+  assert.equal(count(src, PLACEHOLDER), 1, id + ": URL API harus tepat satu");
+  assert.equal(count(src, DEFAULT_PKG), 1, id + ": package default harus tepat satu");
+  assert.equal(count(src, DEFAULT_VERSION), 1, id + ": versi default harus tepat satu");
+  assert.ok(!/daerisoft|thespikerm/.test(src), id + ": masih ada package spesifik");
+
+  e = await ask(`/example/${id}`);
+  assert.equal(e.status, 200, id);
+  assert.ok(e.body.includes("https://api.contoh.id/check"), id + ": URL tidak diganti");
+  assert.ok(e.body.includes(DEFAULT_PKG) && e.body.includes(DEFAULT_VERSION), id);
+
+  e = await ask(`/example/${id}?pkg=com.whatsapp&version=2.24.5-beta`);
+  assert.equal(e.status, 200, id);
+  assert.ok(e.body.includes("com.whatsapp") && e.body.includes("2.24.5-beta"), id + ": pkg/versi tidak diganti");
+  assert.equal(count(e.body, "com.whatsapp"), 1, id);
+  assert.ok(!e.body.includes(DEFAULT_PKG) && !e.body.includes(PLACEHOLDER), id + ": sisa placeholder");
+}
+// link Play Store diterima, hasil hanya package id-nya
+e = await ask("/example/python?pkg=" + encodeURIComponent("https://play.google.com/store/apps/details?id=com.a.b&hl=id"));
+assert.ok(e.body.includes("com.a.b") && !e.body.includes("play.google.com"));
+// pengganti yang mengandung teks default tidak diproses ulang
+assert.ok(render_example("python", "https://x.id", { pkg: "com.x.1.0.0", version: "2.0" }).includes('"com.x.1.0.0"'));
+// input berbahaya ditolak
+for (const bad of ["pkg=com.a%22b", "pkg=com.a.b%27%3Bx", "pkg=bukan%20package", "version=1.0%22%3Bx", "version=%24%7Bx%7D", "version=" + "9".repeat(65)]) {
+  e = await ask("/example/python?" + bad);
+  assert.equal(e.status, 400, bad);
+}
+assert.equal((await ask("/example/cobol")).status, 404);
+assert.equal((await ask("/example/constructor")).status, 404);
+
 console.log("semua tes lulus");
