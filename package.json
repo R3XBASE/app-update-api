@@ -1,0 +1,8 @@
+{
+  "name": "app-update-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node worker/test.mjs"
+  }
+}

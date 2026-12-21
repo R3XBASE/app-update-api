@@ -1,0 +1,7 @@
+name = "app-update-api"
+main = "src/index.js"
+# Set this to today's date
+compatibility_date = "2026-12-21"
+
+[assets]
+directory = "./public"
